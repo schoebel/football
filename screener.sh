@@ -86,7 +86,7 @@ function source_glob
     local dir
     for dir in $dirs; do
 	local file
-	for file in $(eval "echo $dir/$pattern"); do
+	for file in "$dir"/$pattern; do
 	    if ! [[ -r "$file" ]]; then
 		echo "$txt: file '$file' is not readable" >> /dev/stderr
 		continue
@@ -286,21 +286,31 @@ screener_commands_needed="${screener_commands_needed:-screen bash dirname basena
 function parse_option
 {
     local par="$1"
+    local name
+    local value
 
     if [[ "$par" = "--help" ]]; then
 	op=help
     elif [[ "$par" =~ "=" ]]; then
 	par="${par#--}"
-	lhs="$(echo "$par" | cut -d= -f1)"
-	rhs="$(echo "$par" | cut -d= -f2-)"
-	lhs="${lhs//-/_}"
-	echo "OVERRIDE $lhs=$rhs"
-	eval "$lhs=$rhs" || exit $?
+	name="${par%%=*}"
+	value="${par#*=}"
+	name="${name//-/_}"
+	if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+	    echo "ignoring invalid option name '$name'" >&2
+	    return 1
+	fi
+	echo "OVERRIDE $name=$value"
+	printf -v "$name" '%s' "$value" || exit $?
     else
 	par="${par#--}"
-	par="${par//-/_}"
-	echo "OVERRIDE $par=1"
-	eval "$par=1" || exit $?
+	name="${par//-/_}"
+	if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+	    echo "ignoring invalid option name '$name'" >&2
+	    return 1
+	fi
+	echo "OVERRIDE $name=1"
+	printf -v "$name" '%s' "1" || exit $?
     fi
 }
 

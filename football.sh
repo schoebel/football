@@ -172,7 +172,7 @@ function source_glob
     local dir
     for dir in $dirs; do
 	local file
-	for file in $(eval "echo $dir/$pattern"); do
+	for file in "$dir"/$pattern; do
 	    if ! [[ -r "$file" ]]; then
 		echo "$txt: file '$file' is not readable" >> /dev/stderr
 		continue
@@ -955,23 +955,33 @@ function scan_vars
     declare -g -a argv=()
     local index=0
     local par
+    local name
+    local value
     for par in "$@"; do
 	if [[ "$par" = "--help" ]]; then
 	    operation=help
 	    continue
 	elif [[ "$par" =~ "=" ]]; then
 	    par="${par#--}"
-	    local lhs="$(echo "$par" | cut -d= -f1)"
-	    local rhs="$(echo "$par" | cut -d= -f2-)"
-	    lhs="${lhs//-/_}"
-	    echo "$lhs=$rhs"
-	    eval "$lhs=$rhs"
+	    name="${par%%=*}"
+	    value="${par#*=}"
+	    name="${name//-/_}"
+	    if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+		echo "ignoring invalid option name '$name'" >&2
+		continue
+	    fi
+	    echo "$name=$value"
+	    printf -v "$name" '%s' "$value"
 	    continue
 	elif [[ ":$par" =~ ":--" ]]; then
 	    par="${par#--}"
-	    par="${par//-/_}"
-	    echo "$par=1"
-	    eval "$par=1"
+	    name="${par//-/_}"
+	    if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+		echo "ignoring invalid option name '$name'" >&2
+		continue
+	    fi
+	    echo "$name=1"
+	    printf -v "$name" '%s' "1"
 	    continue
 	fi
 	argv[$index]="$par"
@@ -1029,12 +1039,16 @@ function scan_args
 	fi
 	local lhs="${params[index]}"
 	if [[ "$lhs" != "" ]]; then
+	    if [[ ! "$lhs" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+		helpme
+		fail "invalid parameter name '$lhs'" "$illegal_status"
+	    fi
 	    if (( list )); then
 		echo "$lhs+=\" $par\""
-		eval "$lhs+=\" $par\""
+		printf -v "$lhs" '%s' "${!lhs} $par"
 	    else
 		echo "$lhs=$par"
-		eval "$lhs=$par"
+		printf -v "$lhs" '%s' "$par"
 	    fi
 	    args_info+=".${par//:/_}"
 	    if [[ "$lhs" =~ _list ]]; then
